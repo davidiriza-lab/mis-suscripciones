@@ -7,6 +7,9 @@ Lee `agy -p /usage` y lo traduce a barras con tu hora local.
 from __future__ import annotations
 
 import shutil
+import os
+import tempfile
+import time
 import subprocess
 import sys
 from datetime import datetime
@@ -49,6 +52,38 @@ def semaforo(pct: int) -> str:
     return "bien" if pct >= 50 else "cuidado" if pct >= 20 else "casi vacío"
 
 
+SIN_SESION = "Sin sesión de Google: abre `agy` en una terminal, entra con tu cuenta y sal con /quit."
+
+
+def preguntar_agy() -> tuple[str, str | None]:
+    """Corre `agy -p /usage` y devuelve (salida, error). Sin sesión, agy abre el navegador para iniciarla;
+    como el panel pregunta cada 15 min, aquí se le pone un `open` falso y se corta en cuanto lo intenta."""
+    with tempfile.TemporaryDirectory(prefix="cuota-gemini-") as d:
+        marca = Path(d) / "abrio-navegador"
+        for nombre in ("open", "xdg-open"):
+            falso = Path(d) / nombre
+            falso.write_text(f'#!/bin/sh\n: > "{marca}"\n')
+            falso.chmod(0o755)
+        env = {**os.environ, "PATH": d + os.pathsep + os.environ.get("PATH", ""), "BROWSER": str(Path(d) / "open")}
+        with open(Path(d) / "salida", "w+") as salida:
+            try:
+                p = subprocess.Popen([AGY, "-p", "/usage", "--print-timeout", "1m"], stdin=subprocess.DEVNULL,
+                                     stdout=salida, stderr=subprocess.DEVNULL, env=env)
+            except OSError as e:
+                return "", f"No pude preguntarle a agy: {e}"
+            limite = time.monotonic() + 90
+            while p.poll() is None:
+                if marca.exists() or time.monotonic() > limite:
+                    p.kill()
+                    p.wait()
+                    return "", SIN_SESION if marca.exists() else "agy tardó demasiado en responder"
+                time.sleep(0.2)
+            if marca.exists():
+                return "", SIN_SESION
+            salida.seek(0)
+            return salida.read(), None
+
+
 def main() -> int:
     if not Path(AGY).exists():
         if "--json" in sys.argv:
@@ -58,11 +93,9 @@ def main() -> int:
         print("No encontré Antigravity CLI (agy). Instálalo con:")
         print("  curl -fsSL https://antigravity.google/cli/install.sh | bash")
         return 1
-    try:
-        out = subprocess.run([AGY, "-p", "/usage", "--print-timeout", "1m"], capture_output=True,
-                             text=True, timeout=90, stdin=subprocess.DEVNULL).stdout
-    except (OSError, subprocess.TimeoutExpired) as e:
-        print(f"No pude preguntarle a agy: {e}")
+    out, error = preguntar_agy()
+    if error and "--json" not in sys.argv:
+        print(error)
         return 1
 
     filas = [l.split("\t") for l in out.strip().splitlines() if l.count("\t") == 3]
@@ -71,7 +104,7 @@ def main() -> int:
         ventanas = [{"grupo": GRUPOS.get(g, g), "etiqueta": LIMITES.get(l, l), "queda": int(p.rstrip("%")), "recarga": r}
                     for g, l, p, r in filas if g in GRUPOS and l in LIMITES]
         print(json.dumps({"ok": bool(ventanas), "ventanas": ventanas,
-                          "error": None if ventanas else "agy no devolvió la cuota (¿sesión vencida?)"}))
+                          "error": None if ventanas else error or "agy no devolvió la cuota (¿sesión vencida?)"}))
         return 0 if ventanas else 1
     if not filas:
         print("agy no devolvió la cuota. Si dice que no hay sesión: abre `agy` en una terminal, "
