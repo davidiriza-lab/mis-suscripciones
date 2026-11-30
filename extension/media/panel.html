@@ -106,6 +106,28 @@
   .guia .no b { color: var(--m); font-weight: 600; }
   .nota-final { font-size: 10px; color: var(--suave); margin-top: 9px; }
 
+  /* cómo se usa: secciones plegables */
+  .sec { border-bottom: 1px solid var(--linea); }
+  .sec > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 0; cursor: pointer;
+    font-size: 12px; font-weight: 650; }
+  .sec > summary::-webkit-details-marker { display: none; }
+  .sec > summary::after { content: "+"; color: var(--bien); font-size: 14px; line-height: 1; font-weight: 500; }
+  .sec[open] > summary::after { content: "–"; }
+  .sec > summary:focus-visible { outline: 1px solid var(--bien); outline-offset: 2px; }
+  .sec .cuerpo { padding: 0 0 11px; }
+  .sec p { margin: 0 0 7px; font-size: 11px; line-height: 1.45; color: #C6D0DC; }
+  .sec p:last-child { margin-bottom: 0; }
+  .sec b { color: var(--texto); font-weight: 650; }
+  .sec code { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 10.5px; color: var(--bien); background: rgba(0,240,255,.07);
+    border-radius: 4px; padding: 1px 4px; overflow-wrap: anywhere; }
+  .sec .ley { display: grid; grid-template-columns: 8px 1fr; gap: 0 8px; margin-bottom: 6px; font-size: 11px; line-height: 1.45; color: #C6D0DC; }
+  .sec .ley i { width: 7px; height: 7px; border-radius: 50%; margin-top: 5px; background: rgba(255,255,255,.18); }
+  .sec .ley i.vivo { background: var(--gpt); box-shadow: 0 0 6px var(--gpt); }
+  .sec .ley i.listo { background: var(--gem-b); box-shadow: 0 0 6px var(--gem-b); }
+  .sec .ley i.abierto { background: transparent; box-shadow: inset 0 0 0 1.5px var(--bien); }
+  .tit-guia { margin: 14px 0 2px; font-size: 9.5px; font-weight: 700; color: var(--suave); text-transform: uppercase; letter-spacing: .6px; }
+  .tit-guia:first-child { margin-top: 0; }
+
   /* chats recientes: rellenan el espacio debajo de los contadores */
   .chats { margin-top: 16px; }
   .chats .cab { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
@@ -153,7 +175,7 @@
 <body>
   <div class="tabs" role="tablist">
     <button class="tab activa" data-vista="cuota" role="tab">Cuota</button>
-    <button class="tab" data-vista="guia" role="tab">Para qué sirve</button>
+    <button class="tab" data-vista="guia" role="tab">Guía</button>
   </div>
   <div id="vista-cuota">
     <div id="cuota"></div>
@@ -186,6 +208,16 @@
       'Tareas repetitivas en lote (Flash)',
       'Segunda opinión sobre un plan'],
       no: 'decisiones que dependen de tu proyecto' },
+  ]
+  // Cómo se usa cada función del panel. `si` = solo se muestra con esa IA conectada.
+  const USO = [
+    { t: 'Los anillos', h: '<p>Cada anillo es lo que <b>te queda</b>, no lo que gastaste. Muestra el tanque más bajo de esa IA: el de 5 horas o el semanal.</p><p>Cian: bien. Ámbar: menos de 50%. Rojo: menos de 20%, y te llega un aviso. También avisa cuando se recarga.</p><p>Abajo a la derecha de VS Code lo tienes siempre: <code>C 97 · G 97 · Ge 100</code></p>' },
+    { t: 'Cambiar de cuenta de Claude (Mac)', h: '<p><b>Clic en otra cuenta</b> de la lista y listo, sin volver a iniciar sesión. La activa tiene punto naranja.</p><p>Solo los <b>chats nuevos</b> usan la cuenta nueva. Cierra los abiertos y ábrelos otra vez para que cambien.</p><p>Agregar otra: <code>/login</code> con esa cuenta en Claude Code (sin <code>/logout</code> antes) y después, en la terminal, <code>cuenta-claude guardar "Nombre"</code></p>' },
+    { t: 'Tus chats, por color', h: '<div class="ley"><i class="vivo"></i><span><b>Verde:</b> está trabajando. No lo interrumpas.</span></div><div class="ley"><i class="listo"></i><span><b>Violeta:</b> terminó y no lo has revisado.</span></div><div class="ley"><i class="abierto"></i><span><b>Aro cian:</b> abierto y ya revisado.</span></div><div class="ley"><i></i><span><b>Gris:</b> cerrado.</span></div><p>Clic abre el chat. La <b>×</b> lo manda a Recientes sin borrar nada. El buscador encuentra también los viejos.</p><p>Si una tarea tardó más de 2 minutos, te avisa al terminar.</p>' },
+    { t: 'Chats largos y Abrir limpio', h: '<p>Cada mensaje vuelve a mandar toda la conversación. Desde <b>300 mil tokens</b> sale en ámbar y desde <b>500 mil</b> en rojo: ahí se va la cuota.</p><p><b>Abrir limpio</b> cierra esa pestaña y abre un chat nuevo.</p><p>Con los comandos de sesiones: <code>/cerrar-sesion</code> guarda lo hecho, <b>Abrir limpio</b> te copia <code>/iniciar-sesion proyecto</code> y solo lo pegas.</p>' },
+    { t: 'Pedirle algo a GPT', si: 'gpt', h: '<p><code>/gpt revisa este cambio antes de publicar</code></p><p><code>/imagen una taza roja sobre fondo blanco</code> hace imágenes sin gastar API. Con una foto adjunta, la edita.</p><p><code>/cuota-gpt</code> dice cuánto te queda.</p>' },
+    { t: 'Pedirle algo a Gemini', si: 'gemini', h: '<p><code>/gemini lee esta carpeta y dime dónde se calcula el precio</code></p><p>Úsalo para leer mucho: repos, PDFs, transcripciones. Claude revisa lo que conteste.</p><p><code>/cuota-gemini</code> dice cuánto te queda.</p>' },
+    { t: 'La rutina que más rinde', h: '<p><b>1.</b> Un chat por tarea. Al terminarla, ciérralo y abre uno limpio.</p><p class="multi"><b>2.</b> Claude decide y revisa. Lo enorme de leer va a Gemini; las imágenes y el código mecánico, a GPT.</p><p><b>3.</b> ¿Claude en ámbar? Si tienes otra cuenta, cambia antes de empezar lo siguiente, no a media tarea.</p>' },
   ]
   const R = 40, CIRC = 2 * Math.PI * R
   let datos = null
@@ -298,8 +330,8 @@
         extra: !cl ? 'aparece cuando uses Claude Code' : edad > 30 ? 'dato de hace ' + (edad < 120 ? edad + ' min' : Math.round(edad / 60) + ' h') : '' },
       { clase: 'gpt', nombre: 'GPT', plan: gpt && gpt.plan ? gpt.plan.charAt(0).toUpperCase() + gpt.plan.slice(1) : 'ChatGPT',
         ventanas: gpt ? gpt.ventanas : [], error: gpt && !gpt.ok ? gpt.error : null,
-        extra: gpt && gpt.reinicios > 0 ? gpt.reinicios + ' reinicios gratis · vencen en ' + dentroDe(gpt.reinicioVence) : '' },
-      { clase: 'gemini', nombre: 'Gemini', plan: 'AI Pro',
+        extra: gpt && gpt.reinicios > 0 ? (gpt.reinicios === 1 ? '1 reinicio gratis · vence en ' : gpt.reinicios + ' reinicios gratis · el primero vence en ') + dentroDe(gpt.reinicioVence) : '' },
+      { clase: 'gemini', nombre: 'Gemini', plan: 'Google AI',
         ventanas: gem && gem.ventanas ? gem.ventanas.filter(w => w.grupo.startsWith('Gemini')) : [], error: gem && !gem.ok ? gem.error : null, extra: '' },
     ].filter(ia => ia.clase === 'claude' || !(ia.clase === 'gpt' ? gpt : gem)?.sinConectar)
     // GPT y Gemini son opcionales: solo salen si su programa de cuota está instalado.
@@ -320,12 +352,17 @@
 
   function pintarGuia(clases) {
     const otras = clases.some(c => c !== 'claude')
-    document.getElementById('guia').innerHTML = GUIA.filter(g => clases.includes(g.clase)).map(g =>
+    const guia = document.getElementById('guia'), abiertas = [...guia.querySelectorAll('.sec[open]')].map(d => d.dataset.t)
+    const usos = USO.filter(u => !u.si || clases.includes(u.si))
+    guia.innerHTML = '<div class="tit-guia">' + (otras ? 'Para qué sirve cada una' : 'Para qué sirve') + '</div>' + GUIA.filter(g => clases.includes(g.clase)).map(g =>
       '<div class="g ' + g.clase + '"><h3>' + esc(g.quien) + '<small>' + esc(g.como) + '</small></h3><ul>' +
       // Con solo Claude no se habla de las otras IAs.
       g.para.filter(p => otras || !/Gemini|GPT/.test(p)).map(p => '<li>' + esc(p) + '</li>').join('') + '</ul>' +
       (otras || !/Gemini|GPT/.test(g.no) ? '<div class="no"><b>No para:</b> ' + esc(g.no) + '</div>' : '') + '</div>'
-    ).join('') + (otras ? '<div class="nota-final">Gemini y GPT solo cuando tú lo pidas; Claude te los puede sugerir.</div>' : '')
+    ).join('') + (otras ? '<div class="nota-final">Pídelos con /gpt y /gemini, o deja que Claude reparta si lo elegiste al instalar.</div>' : '') +
+      '<div class="tit-guia">Cómo se usa</div>' + usos.map(u =>
+        '<details class="sec" data-t="' + esc(u.t) + '"' + (abiertas.includes(u.t) ? ' open' : '') + '><summary>' + esc(u.t) + '</summary><div class="cuerpo">' + u.h + '</div></details>').join('')
+    if (!otras) guia.querySelectorAll('.multi').forEach(p => p.remove())
   }
   pintarGuia(GUIA.map(g => g.clase))
 

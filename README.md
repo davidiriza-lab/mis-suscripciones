@@ -10,16 +10,25 @@ Si pagas varias suscripciones de IA, esto te dice de un vistazo cuál tiene aire
 - **Indicador en la barra de abajo** (`C 97 · G 97 · Ge 100`) y aviso cuando una baja de 20 % o cuando se recarga.
 - **Tus chats de Claude Code**: verde mientras trabajan, violeta cuando terminaron y no los has revisado, con buscador y aviso cuando uno termina una tarea larga.
 - **Aviso de chat largo** (300 mil y 500 mil tokens): cada mensaje de un chat largo cuesta varias veces lo de uno nuevo. Con **Abrir limpio** cierras esa pestaña y abres un chat nuevo.
-- **Guía** de para qué es buena cada IA.
+- **GPT y Gemini desde Claude Code**: `/gpt`, `/imagen` y `/gemini`, con tus suscripciones.
+- **Guía dentro del panel**: para qué es buena cada IA y cómo se usa cada función. La versión completa es [GUIA.md](GUIA.md).
+
+<p>
+  <img src="docs/panel.png" width="270" alt="El panel con tres anillos, la lista de cuentas de Claude y los chats por color">
+  <img src="docs/guia.png" width="270" alt="La pestaña Guía del panel">
+</p>
 
 ## Instalar: pega esto en Claude Code
 
 ```
-Lee https://raw.githubusercontent.com/davidiriza-lab/mis-suscripciones/main/INSTALAR.md
-y sigue sus instrucciones al pie de la letra.
+Instálame el panel Mis suscripciones. Baja las instrucciones completas con:
+curl -fsSL https://raw.githubusercontent.com/davidiriza-lab/mis-suscripciones/main/INSTALAR.md
+y síguelas paso a paso: el panel de VS Code, el cambio entre mis cuentas de Claude
+y la conexión de ChatGPT y Gemini si las tengo. Guíame en cada inicio de sesión y
+no reemplaces ningún archivo mío sin preguntar. Al final enséñame a usarlo.
 ```
 
-Claude revisa qué tienes, instala la extensión y el mod, te guía para conectar tus cuentas de Claude y, solo si las tienes, las de ChatGPT y Gemini, y prueba que el panel lea tus cuotas. Pide permiso antes de tocar cualquier archivo que ya exista. Al terminar, abre VS Code de nuevo (`Developer: Reload Window`).
+Claude te pregunta qué suscripciones tienes, instala la extensión, te guía para guardar tus cuentas de Claude y conectar ChatGPT y Gemini, prueba cada una y al final te da un recorrido. Pide permiso antes de tocar cualquier archivo que ya exista.
 
 **Para actualizar**, pega el mismo mensaje: instala la versión nueva encima.
 
@@ -52,6 +61,9 @@ Se actualiza cada 15 minutos, al abrir el panel si el dato tiene más de 5, o co
 | `bin/cuenta-claude` | Guarda tus cuentas de Claude en el Llavero de la Mac y cambia entre ellas. |
 | `bin/cuota-gpt`, `bin/codex-sub` | Opcional: leen lo que te queda de ChatGPT a través de Codex. |
 | `bin/cuota-gemini` | Opcional: lee lo que te queda de Gemini a través de Antigravity CLI. |
+| `bin/imagen-gpt` | Opcional: imágenes con tu suscripción de ChatGPT. |
+| `commands/` | Opcional: `/gpt`, `/imagen`, `/gemini`, `/cuota-gpt` y `/cuota-gemini` para Claude Code. |
+| `GUIA.md` | Cómo usar cada función. |
 
 ## Varias cuentas de Claude
 
@@ -69,7 +81,7 @@ Para agregar una cuenta: en Claude Code haz `/login` con ella (sin `/logout` ant
 
 ## Personalizar la guía
 
-La lista de "para qué sirve cada IA" es la constante `GUIA` en `extension/media/panel.html`. Cámbiala por cómo reparte tu trabajo cada una y reinstala la extensión.
+La lista de "para qué sirve cada IA" es la constante `GUIA` en `extension/media/panel.html`, y "cómo se usa" es `USO`. Cámbiala por cómo reparte tu trabajo cada una y reinstala la extensión.
 
 ## Límites conocidos
 

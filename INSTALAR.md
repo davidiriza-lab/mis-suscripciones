@@ -11,13 +11,24 @@ Reglas para toda la instalación:
 - No pidas contraseñas, llaves ni tokens. Los inicios de sesión los hace el usuario en su navegador.
 - No instales nada que no esté en estos pasos.
 
-Antes de empezar, dile en dos líneas qué vas a hacer: instalar el panel, conectar sus cuentas de Claude y, solo si las tiene, las de ChatGPT y Gemini. Todo lo demás es opcional: el panel muestra lo que conecte.
+Antes de empezar, dile en tres líneas qué vas a hacer: instalar el panel en VS Code, conectar sus cuentas de Claude para cambiar de una a otra con un clic y, solo si las tiene, conectar ChatGPT y Gemini para verlas en el panel y usarlas desde Claude.
+
+Luego hazle **una sola vez** estas preguntas y espera:
+
+1. ¿Usas una o varias cuentas de Claude en esta computadora?
+2. ¿Tienes ChatGPT Plus o superior?
+3. ¿Tienes Google AI Pro o Ultra?
+
+Con eso decides qué pasos hacer: el 5.3 solo si tiene varias cuentas y el 6 solo con lo que tenga. No vuelvas a preguntar lo mismo.
+
+**Si ya lo tenía instalado** (está actualizando), haz los mismos pasos: lo que salga `IGUAL` se deja, los inicios de sesión que ya funcionan no se repiten y las cuentas de Claude ya guardadas no se vuelven a guardar.
 
 ## 1. Revisar el sistema
 
 - `uname -s` debe ser `Darwin` (Mac) o `Linux`. En Windows (fuera de WSL) dile que no está probado y detente. En Linux todo funciona menos el cambio entre varias cuentas de Claude (paso 5).
 - `git --version` y `python3 --version` deben responder. En una Mac nueva pueden abrir una ventana que ofrece instalar las "herramientas de línea de comandos": que acepte, espere a que termine y vuelve a probar.
 - Encuentra el comando `code` de VS Code: `command -v code || ls "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"`. Si no existe, pídele que abra VS Code, pulse ⌘⇧P (Ctrl+Shift+P) y ejecute `Shell Command: Install 'code' command in PATH`; luego repite. Si usa Cursor o Windsurf, usa el `cursor` o `windsurf` equivalente.
+- `code --list-extensions | grep -i anthropic.claude-code` debe mostrar la extensión de Claude Code. Si no está, dile que la lista de chats y los botones del panel la necesitan y ofrécele instalarla: `code --install-extension anthropic.claude-code`. El panel de cuotas funciona sin ella.
 
 ## 2. Descargar
 
@@ -28,7 +39,7 @@ git clone --depth 1 https://github.com/davidiriza-lab/mis-suscripciones.git "$T"
 curl -fsSL -o "$T/mis-suscripciones.vsix" \
   https://github.com/davidiriza-lab/mis-suscripciones/releases/latest/download/mis-suscripciones.vsix \
   || echo "SIN VSIX"
-ls "$T/extension" "$T/mod" "$T/bin"
+ls "$T/extension" "$T/mod" "$T/bin" "$T/commands"
 ```
 
 Si dice `SIN VSIX`, en el paso 4 se arma la extensión con Node.js.
@@ -105,7 +116,7 @@ Aunque tenga una sola cuenta, guárdala: así el panel le pregunta a Anthropic c
 
 ### 5.3 Agregar sus otras cuentas
 
-Pregúntale si usa otra cuenta de Claude en esta computadora (por ejemplo la del trabajo). Si no, sigue al 5.4. Si sí, repite esto por cada una:
+Si dijo que usa varias cuentas, repite esto por cada una. Si usa una sola, sáltate también el 5.4.
 
 1. Pídele que, **en Claude Code** (en la terminal con `claude` o en el chat de VS Code), escriba `/login`, elija entrar con su suscripción de Claude y, en el navegador, entre con **la otra cuenta**. Que use `/login` directo, sin `/logout` antes. **Espera** a que te diga que ya entró.
 2. Pregúntale el nombre de esa cuenta y guárdala:
@@ -114,7 +125,7 @@ Pregúntale si usa otra cuenta de Claude en esta computadora (por ejemplo la del
 ~/.local/bin/cuenta-claude guardar "Trabajo"
 ```
 
-3. Corre `~/.local/bin/cuenta-claude`: deben salir todas las cuentas guardadas, con un `●` en la activa, su correo y su organización. Un mismo correo puede estar dos veces si son organizaciones o suscripciones distintas (al hacer `/login`, el navegador pregunta cuál). Si guardar dice que ya existe esa cuenta, el `/login` no cambió de cuenta u organización: que lo repita eligiendo la otra.
+3. Corre `~/.local/bin/cuenta-claude`: deben salir todas las cuentas guardadas, con un `●` en la activa, su correo y su organización. Un mismo correo puede estar dos veces si son organizaciones o suscripciones distintas (al hacer `/login`, el navegador pregunta cuál). **Revisa que haya una cuenta más que antes.** Si hay las mismas y la anterior ahora tiene el nombre nuevo, el `/login` no cambió de cuenta u organización: regrésale su nombre con `~/.local/bin/cuenta-claude renombrar "Trabajo" "Personal"` y que repita el `/login` eligiendo la otra.
 
 ### 5.4 Dejar activa la principal
 
@@ -129,36 +140,39 @@ Explícale:
 - En el panel, debajo de Claude, sale la lista **Cuentas** con lo que le queda a cada una. La activa tiene punto naranja. Clic en otra para cambiar.
 - Solo los chats **nuevos** usan la cuenta nueva: los abiertos siguen con la anterior.
 - En la terminal también puede cambiar: `cuenta-claude` (lista), `cuenta-claude 2` (cambia), `cuenta-claude renombrar 2 "Nuevo"`, `cuenta-claude borrar "Nombre"`.
+- Si en la terminal no encuentra `cuenta-claude`, `~/.local/bin` no está en su PATH: dile que agregue `export PATH="$HOME/.local/bin:$PATH"` a su `~/.zshrc`. El panel funciona igual.
 - Si una cuenta sale con "sesión vencida", basta cambiar a ella, hacer `/login` con esa cuenta una vez y correr `cuenta-claude guardar "Nombre"`.
 
 ## 6. Conectar ChatGPT y Gemini (opcional)
 
-El panel se adapta solo: muestra Claude siempre, y GPT y Gemini únicamente si los conecta. Lo que no conecte no aparece ni marca error.
+El panel se adapta solo: muestra Claude siempre, y GPT y Gemini únicamente si los conecta. Lo que no conecte no aparece ni marca error. Si no tiene ninguna, no insistas y sigue al paso 8: se pueden agregar después repitiendo esta instalación.
 
-Pregúntale, en una sola pregunta, si tiene **ChatGPT** (Plus o superior) y/o **Google AI Pro o Ultra**. Conecta solo las que tenga; no hacen falta las dos. Si no tiene ninguna, no insistas y sigue al paso 7: se pueden agregar después repitiendo esta instalación.
+### 6.1 Instalar programas y comandos
 
-### 6.1 Instalar los programas de cuota
+| Suscripción | Programas en `~/.local/bin/` | Comandos en `~/.claude/commands/` |
+|---|---|---|
+| ChatGPT | `codex-sub`, `cuota-gpt`, `imagen-gpt` | `gpt.md`, `imagen.md`, `cuota-gpt.md` |
+| Google | `cuota-gemini` | `gemini.md`, `cuota-gemini.md` |
 
-| Suscripción | Programas en `~/.local/bin/` |
-|---|---|
-| ChatGPT | `codex-sub`, `cuota-gpt` |
-| Google | `cuota-gemini` |
-
-Revisa solo los de las suscripciones que tiene:
+Los programas leen la cuota; los comandos dejan usar esas IAs desde Claude Code (`/gpt`, `/imagen`, `/gemini`). Revisa solo los de las suscripciones que tiene:
 
 ```bash
 T="${TMPDIR:-/tmp}/mis-suscripciones"
-mkdir -p ~/.local/bin
-for f in codex-sub cuota-gpt cuota-gemini; do
-  if [ ! -e ~/.local/bin/$f ]; then echo "NUEVO     $f"
-  elif cmp -s "$T/bin/$f" ~/.local/bin/$f; then echo "IGUAL     $f"
-  else echo "DISTINTO  $f"; fi
-done
+mkdir -p ~/.local/bin ~/.claude/commands
+revisar() {
+  if [ ! -e "$2" ]; then echo "NUEVO     $2"
+  elif cmp -s "$1" "$2"; then echo "IGUAL     $2"
+  else echo "DISTINTO  $2"; fi
+}
+for f in codex-sub cuota-gpt imagen-gpt cuota-gemini; do revisar "$T/bin/$f" ~/.local/bin/$f; done
+for f in gpt imagen cuota-gpt gemini cuota-gemini; do revisar "$T/commands/$f.md" ~/.claude/commands/$f.md; done
+for f in gpt imagen cuota-gpt gemini cuota-gemini; do [ -d ~/.claude/skills/$f ] && echo "SKILL     $f"; done; true
 ```
 
-- `NUEVO`: `cp "$T/bin/<archivo>" ~/.local/bin/ && chmod +x ~/.local/bin/<archivo>`
+- `NUEVO`: cópialo a su carpeta. A los programas dales permiso: `chmod +x ~/.local/bin/<archivo>`.
 - `IGUAL`: ya está al día.
-- `DISTINTO`: puede ser una versión anterior de esto mismo (por ejemplo del repo `claude-con-gemini-y-gpt`, que usa los mismos archivos) o algo suyo. Pregunta si reemplazarlo y, si sí, guarda antes una copia como `<archivo>.bak`.
+- `DISTINTO`: puede ser una versión anterior de esto mismo (por ejemplo del repo `claude-con-gemini-y-gpt`, que usa los mismos archivos) o algo suyo. Junta todos los que salgan así en **una sola pregunta** y, si acepta reemplazar, guarda antes una copia como `<archivo>.bak`. Las copias `.bak` de comandos van en `~/.claude/respaldo-comandos/`, para que no aparezcan como comandos.
+- `SKILL`: ya tiene una skill con ese nombre y le gana al comando. Avísale y pregunta antes de instalar ese comando.
 
 ### 6.2 ChatGPT: Codex con su cuenta
 
@@ -193,9 +207,51 @@ No uses el viejo `gemini` CLI ni una `GEMINI_API_KEY`: Google lo cerró para cue
 
 Cada uno debe responder con `"ok": true`. Si da error de sesión, repite el inicio de sesión de esa parte.
 
-Si además quiere **usar** esas suscripciones desde Claude (`/gpt`, `/gemini`, `/imagen`), eso es el repo `davidiriza-lab/claude-con-gemini-y-gpt`. Ofrécelo en una línea; no hace falta para el panel.
+Si conectó ChatGPT, ofrécele una imagen de prueba chiquita (gasta muy poco de su cuota):
 
-## 7. Probar y cerrar
+```bash
+~/.local/bin/imagen-gpt "un círculo naranja sobre fondo blanco, plano y simple" -o "${TMPDIR:-/tmp}/prueba-imagen.jpg" --max 256
+```
+
+Mírala: debe ser un círculo naranja. Un "403" quiere decir que la cuenta conectada a Codex es gratuita: que entre con la de pago.
+
+Si conectó Gemini: `~/.local/bin/agy -p "Responde solo: OK" --print-timeout 2m < /dev/null` debe contestar OK.
+
+## 7. Cómo quiere repartir el trabajo (solo si conectó ChatGPT o Gemini)
+
+Pregúntale cuál prefiere y agrega **solo ese** bloque al final de `~/.claude/CLAUDE.md` (créalo si no existe, no borres nada, no lo dupliques; si ya tiene una regla parecida, enséñasela y pregunta). Quita del bloque las líneas de la IA que no conectó.
+
+**A. Solo cuando yo lo pida** (recomendado para empezar):
+
+```markdown
+## Otras IAs: solo cuando yo lo pida
+Usa `/gpt` y `/gemini` solo cuando yo lo diga. Puedes sugerirlo en una línea, pero no delegues por tu cuenta.
+Las imágenes van por `/imagen` (mi suscripción de ChatGPT), nunca por la API, salvo que yo lo autorice en ese momento.
+```
+
+**B. Que Claude reparta** (para gastar menos de Claude):
+
+```markdown
+## Otras IAs: reparte el trabajo
+Avísame en una línea quién hace qué. Todo va por mis suscripciones, nunca por API.
+- Lectura grande (repos, PDFs, transcripciones, logs): Gemini, como indica `/gemini`. Que devuelva solo lo relevante.
+- Código de más de unos pocos archivos: GPT, como indica `/gpt`, en una rama aparte y contra una especificación escrita por ti.
+- Revisión del cambio: el que no lo escribió, en solo lectura.
+- Imágenes: siempre `/imagen`.
+- Tú: decisiones, especificación, verificación, commits y todo lo que toque producción. No delegues nada con datos privados sin preguntarme.
+```
+
+## 8. Comandos de sesiones (opcional, recomendado)
+
+El panel avisa cuando un chat se hace largo y ofrece **Abrir limpio**. Con `/cerrar-sesion` y `/iniciar-sesion` además guarda lo hecho y deja copiado el comando para retomar. Explícaselo en una línea y pregunta si los quiere.
+
+Si sí, revisa que no existan (`ls ~/.claude/commands/iniciar-sesion.md ~/.claude/commands/cerrar-sesion.md`; si existen, pregunta) y sigue **solo la sección A** de:
+
+`curl -fsSL https://raw.githubusercontent.com/davidiriza-lab/sesiones-claude-code/main/INSTALAR.md`
+
+No hagas su Paso 0 ni sus secciones B y C.
+
+## 9. Probar y cerrar
 
 1. Pídele que **abra una sesión nueva de Claude Code** (para que cargue el mod) y que escriba cualquier mensaje.
 2. Confirma que existe el archivo de cuota: `cat ~/.claude/cuota-claude.json`. En Mac, confirma también `~/.local/bin/cuenta-claude --uso` (cada cuenta con sus porcentajes).
@@ -205,11 +261,17 @@ Si además quiere **usar** esas suscripciones desde Claude (`/gpt`, `/gemini`, `
 
 Si el anillo de Claude sale vacío, casi siempre falta mandar un mensaje en una sesión nueva o `CLAUDE_CODE_PLUGIN_DIRS` no quedó guardado: revisa `~/.claude/settings.json`.
 
-## 8. Reportar
+## 10. Reportar y enseñarle a usarlo
 
-Dile en pocas líneas:
+Dile en pocas líneas qué quedó instalado y qué no (y por qué), qué cuentas de Claude quedaron guardadas y cuál está activa, y qué archivos suyos reemplazaste y dónde quedó la copia.
 
-- qué quedó instalado (panel, mod, `cuenta-claude`, GPT, Gemini) y qué no, y por qué; que lo que no conectó no aparece en el panel y se puede agregar cuando quiera repitiendo la instalación;
-- qué cuentas de Claude quedaron guardadas y cuál está activa;
-- que para actualizar después basta pegar otra vez el mismo mensaje con el que instaló;
-- y, si usa mucho Claude Code, que el panel avisa cuando un chat se hace largo (cada mensaje cuesta más) y ofrece **Abrir limpio**. Con los comandos `/iniciar-sesion` y `/cerrar-sesion` del repo `davidiriza-lab/sesiones-claude-code`, además detecta el cierre y le deja copiado el comando para retomar.
+Después dale este recorrido corto, solo con lo que instaló:
+
+- **Anillos:** lo que le queda a cada IA. Ámbar es menos de 50 %, rojo menos de 20 %.
+- **Cuentas:** clic en otra para cambiar. Aplica a los chats nuevos.
+- **Chats:** verde trabaja, violeta terminó y falta revisarlo, aro cian ya revisado, gris cerrado.
+- **Chat largo:** cuando salga en ámbar o rojo, **Abrir limpio**.
+- **Comandos:** `/gpt …`, `/imagen …`, `/cuota-gpt`, `/gemini …`, `/cuota-gemini`. Aparecen al abrir un chat nuevo.
+- **La guía completa** está en la pestaña **Guía** del panel y en https://github.com/davidiriza-lab/mis-suscripciones/blob/main/GUIA.md
+
+Para actualizar, o para conectar algo que faltó, basta pegar otra vez el mismo mensaje con el que instaló.
