@@ -71,6 +71,22 @@ def leer_cuota() -> dict:
         p.kill()
 
 
+def nombre_ventana(v: dict, por_defecto: str) -> str:
+    """Nombra la ventana por su duración real (Codex manda windowDurationMins)."""
+    m = v.get("windowDurationMins")
+    if not m:
+        return por_defecto
+    if m == 10080:
+        return "semanal"
+    if m == 1440:
+        return "diaria"
+    if m % 1440 == 0:
+        return f"cada {m // 1440} días"
+    if m % 60 == 0:
+        return f"cada {m // 60} horas"
+    return f"cada {m} min"
+
+
 def main() -> int:
     try:
         r = leer_cuota()
@@ -88,7 +104,7 @@ def main() -> int:
         for clave, etiqueta in (("primary", "cada 5 horas"), ("secondary", "semanal")):
             v = rl.get(clave)
             if v:
-                ventanas.append({"grupo": "GPT en Codex", "etiqueta": etiqueta,
+                ventanas.append({"grupo": "GPT en Codex", "etiqueta": nombre_ventana(v, etiqueta),
                                  "queda": max(0, 100 - int(round(v.get("usedPercent", 0)))),
                                  "recarga": datetime.fromtimestamp(v["resetsAt"]).astimezone().isoformat()})
         libres = [c for c in (r.get("rateLimitResetCredits") or {}).get("credits", []) if c.get("status") == "available"]
@@ -104,7 +120,7 @@ def main() -> int:
         if not v:
             continue
         queda = max(0, 100 - int(round(v.get("usedPercent", 0))))
-        print(f"  {etiqueta:<13} {barra(queda)} {queda:>3}%  {semaforo(queda):<10} se recarga {cuando(v['resetsAt'])}")
+        print(f"  {nombre_ventana(v, etiqueta):<13} {barra(queda)} {queda:>3}%  {semaforo(queda):<10} se recarga {cuando(v['resetsAt'])}")
 
     resets = [c for c in (r.get("rateLimitResetCredits") or {}).get("credits", []) if c.get("status") == "available"]
     if resets:
