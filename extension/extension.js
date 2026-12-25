@@ -79,7 +79,7 @@ function ventanas(datos) {
 // El título es la última línea "custom-title" (si lo renombraste) o "ai-title". Se cachea por fecha de
 // modificación para no releer archivos que no cambiaron.
 const PROYECTOS = path.join(HOME, '.claude/projects')
-const cacheChats = new Map() // ruta → { mtime, leido, titulo, cwd }
+const cacheChats = new Map() // ruta → { mtime, titulo, cwd }
 const rutasChats = new Map() // id → ruta del .jsonl
 // Cuánto dura el violeta de «listo, sin revisar» si no abres el chat desde el panel.
 const LISTO_MS = 2 * 60 * 60 * 1000
@@ -135,16 +135,23 @@ function estaAbierto(abiertos, id, ruta) {
 //                terminó. Si es una herramienta corriendo, un resultado o tu mensaje sin respuesta, está trabajando.
 //   tokens     → tamaño del contexto en el último mensaje de Claude (entrada + caché). Es lo que se vuelve a
 //                mandar en cada mensaje: entre más largo el chat, más cuesta cada respuesta.
+const VENTANA_MAX = 32 * 1024 * 1024
 function leerFinal(ruta) {
   let fd
   try {
     fd = fs.openSync(ruta, 'r')
     const tam = fs.fstatSync(fd).size
-    const largo = Math.min(tam, 512 * 1024)
-    const buf = Buffer.alloc(largo)
-    fs.readSync(fd, buf, 0, largo, tam - largo)
-    const lineas = buf.toString('utf8').split('\n')
-    if (tam > largo) lineas.shift() // la primera puede venir cortada
+    let lineas
+    // Una sola imagen puede medir más de 512 KB: si en la ventana no cabe ni un mensaje de Claude, se agranda.
+    // Sin esto, justo después de ver una imagen el chat salía como terminado aunque siguiera trabajando.
+    for (let ventana = 512 * 1024; ; ventana *= 4) {
+      const largo = Math.min(tam, ventana)
+      const buf = Buffer.alloc(largo)
+      fs.readSync(fd, buf, 0, largo, tam - largo)
+      lineas = buf.toString('utf8').split('\n')
+      if (tam > largo) lineas.shift() // la primera puede venir cortada
+      if (largo === tam || ventana >= VENTANA_MAX || lineas.some(l => l.includes('"type":"assistant"'))) break
+    }
     return { trabajando: procesando(lineas), tokens: contexto(lineas), ...cierre(lineas) }
   } catch {
     return { trabajando: false, tokens: 0, cerrada: false, cierreTs: null, despues: 0 }
@@ -225,15 +232,117 @@ function procesando(lineas) {
   }
 }
 
+// Datos de un chat leídos por pedazos y solo lo nuevo: la primera vez recorre el archivo en bloques; después sigue
+// desde donde se quedó. Nunca se carga entero: Node no puede crear un texto de más de 512 MB (ERR_STRING_TOO_LONG)
+// y un chat con muchas imágenes puede pasar de ahí.
+const BLOQUE = 8 * 1024 * 1024
+const lecturas = new Map() // ruta → lo acumulado de ese chat
+const texto1 = s => { try { return JSON.parse('"' + s + '"') } catch { return null } }
+
+// En pasos (uno por bloque), para que la primera lectura pueda soltar el proceso de extensiones entre bloques:
+// ese proceso lo comparte con Claude Code y, si se congela, tus clics y los chats esperan.
+function* pasosDeLectura(ruta) {
+  const fd = fs.openSync(ruta, 'r')
+  try {
+    const tam = fs.fstatSync(fd).size
+    let d = lecturas.get(ruta)
+    if (!d || tam < d.pos) {
+      d = { pos: 0, titulo: null, custom: null, cwd: null, state: null, retomar: null }
+      lecturas.set(ruta, d)
+    }
+    let bloque = BLOQUE
+    while (d.pos < tam) {
+      const buf = Buffer.alloc(Math.min(bloque, tam - d.pos))
+      const n = fs.readSync(fd, buf, 0, buf.length, d.pos)
+      const fin = buf.lastIndexOf(10, n - 1) + 1 // solo líneas completas; lo demás se deja para la próxima
+      if (!fin) {
+        if (!n || d.pos + n >= tam || bloque >= 256 * 1024 * 1024) break
+        bloque *= 2 // una sola línea más larga que el bloque
+        continue
+      }
+      acumular(d, buf.toString('utf8', 0, fin))
+      d.pos += fin
+      lecturasCambio = true
+      yield
+    }
+    return d
+  } finally { fs.closeSync(fd) }
+}
+
+function leerNuevo(ruta) {
+  const pasos = pasosDeLectura(ruta)
+  let r
+  do r = pasos.next(); while (!r.done)
+  return r.value
+}
+
+// Lo ya leído se guarda en disco: al arrancar VS Code solo se lee lo que creció, no gigabytes otra vez.
+const VERSION_LECTURAS = 1 // subirla si cambia lo que junta `acumular`
+let archivoLecturas = null, lecturasCambio = false, calentando = false
+function cargarLecturas(carpeta) {
+  archivoLecturas = path.join(carpeta, 'lecturas.json')
+  try {
+    const g = JSON.parse(fs.readFileSync(archivoLecturas, 'utf8'))
+    if (g.version === VERSION_LECTURAS) for (const [ruta, d] of g.chats) if (fs.existsSync(ruta)) lecturas.set(ruta, d)
+  } catch {} // primera vez o archivo dañado: se vuelve a leer todo
+}
+function guardarLecturas() {
+  if (!archivoLecturas || !lecturasCambio) return
+  try {
+    fs.mkdirSync(path.dirname(archivoLecturas), { recursive: true })
+    fs.writeFileSync(archivoLecturas + '.tmp', JSON.stringify({ version: VERSION_LECTURAS, chats: [...lecturas] }))
+    fs.renameSync(archivoLecturas + '.tmp', archivoLecturas)
+    lecturasCambio = false
+  } catch (e) { console.error('[suscripciones] no pude guardar lo leído', e) }
+}
+
+// Primera lectura al arrancar, en pedacitos. Mientras dura, leerChats devuelve la lista que haya (vacía).
+async function calentar() {
+  const respiro = () => new Promise(r => setImmediate(r))
+  try {
+    const rutas = archivosDeChats().slice(0, 60)
+    for (const a of rutas) {
+      try { for (const _ of pasosDeLectura(a.ruta)) await respiro() } catch {} // leerChats lo reintenta y avisa
+      await respiro()
+    }
+    guardarLecturas()
+  } finally { calentando = false }
+}
+
+// Copia independiente: un trozo sacado con una expresión regular retiene en memoria el texto entero del que salió.
+const suelta = s => (typeof s === 'string' && s ? Buffer.from(s, 'utf8').toString('utf8') : s)
+
+function acumular(d, texto) {
+  for (const m of texto.matchAll(/"type":"ai-title","aiTitle":"((?:[^"\\]|\\.)*)"/g)) d.titulo = texto1(m[1]) || d.titulo
+  for (const m of texto.matchAll(/"type":"custom-title","customTitle":"((?:[^"\\]|\\.)*)"/g)) d.custom = texto1(m[1]) || d.custom
+  if (d.cwd === null) { const c = texto.match(/"cwd":"((?:[^"\\]|\\.)*)"/); if (c) d.cwd = texto1(c[1]) }
+  // para «Abrir limpio» (comandoRetomar)
+  for (const m of texto.matchAll(/"file_path":"((?:[^"\\]|\\.)*\/STATE\.md)"/g)) d.state = texto1(m[1]) || d.state
+  for (const m of texto.matchAll(/<command-name>\/iniciar-sesion<\/command-name>(?:\\n|\s)*<command-args>([^<]+)<\/command-args>/g)) d.retomar = suelta(m[1])
+  for (const m of texto.matchAll(/"skill":"iniciar-sesion","args":"((?:[^"\\]|\\.)+)"/g)) d.retomar = texto1(m[1]) || d.retomar
+}
+
 function datosDeChat(ruta) {
-  const texto = fs.readFileSync(ruta, 'utf8')
-  let titulo = null, custom = null, cwd = null
-  for (const m of texto.matchAll(/"type":"ai-title","aiTitle":"((?:[^"\\]|\\.)*)"/g)) titulo = m[1]
-  for (const m of texto.matchAll(/"type":"custom-title","customTitle":"((?:[^"\\]|\\.)*)"/g)) custom = m[1]
-  const c = texto.match(/"cwd":"((?:[^"\\]|\\.)*)"/)
-  if (c) cwd = c[1]
-  const limpiar = s => (s ? JSON.parse('"' + s + '"') : null)
-  return { titulo: limpiar(custom) || limpiar(titulo), cwd: limpiar(cwd) }
+  const d = leerNuevo(ruta)
+  return { titulo: d.custom || d.titulo, cwd: d.cwd }
+}
+
+// Último nombre del chat leyendo solo su final (512 KB): respaldo por si falla la lectura del chat.
+// Un nombre puesto a mano (custom-title) gana al automático.
+function nombreAlFinal(ruta) {
+  let fd
+  try {
+    fd = fs.openSync(ruta, 'r')
+    const tam = fs.fstatSync(fd).size, n = Math.min(tam, 512 * 1024)
+    const buf = Buffer.alloc(n)
+    fs.readSync(fd, buf, 0, n, tam - n)
+    const texto = buf.toString('utf8')
+    let custom = null, ai = null
+    for (const m of texto.matchAll(/"type":"custom-title","customTitle":"((?:[^"\\]|\\.)*)"/g)) custom = m[1]
+    for (const m of texto.matchAll(/"type":"ai-title","aiTitle":"((?:[^"\\]|\\.)*)"/g)) ai = m[1]
+    const t = custom || ai
+    return t ? JSON.parse('"' + t + '"') : null
+  } catch { return null } finally { if (fd !== undefined) try { fs.closeSync(fd) } catch {} }
 }
 
 // ¿Tiene los comandos /iniciar-sesion y /cerrar-sesion (repo davidiriza-lab/sesiones-claude-code)?
@@ -249,23 +358,16 @@ const corta = r => (r.startsWith(HOME + '/') ? '~' + r.slice(HOME.length) : r)
 function comandoRetomar(id, titulo) {
   if (!tieneSesiones()) return null
   try {
-    const texto = fs.readFileSync(rutasChats.get(id), 'utf8')
-    let state = null
-    for (const m of texto.matchAll(/"file_path":"((?:[^"\\]|\\.)*\/STATE\.md)"/g)) state = m[1]
-    if (state) return '/iniciar-sesion ' + corta(path.dirname(JSON.parse('"' + state + '"')))
+    const d = leerNuevo(rutasChats.get(id))
+    if (d.state) return '/iniciar-sesion ' + corta(path.dirname(d.state))
     // el /iniciar-sesion con el que arrancó el chat (como comando escrito o como skill)
-    let args = null
-    for (const m of texto.matchAll(/<command-name>\/iniciar-sesion<\/command-name>(?:\\n|\s)*<command-args>([^<]+)<\/command-args>/g)) args = m[1]
-    for (const m of texto.matchAll(/"skill":"iniciar-sesion","args":"((?:[^"\\]|\\.)+)"/g)) args = JSON.parse('"' + m[1] + '"')
-    if (args && args.trim()) return '/iniciar-sesion ' + args.trim()
-    const { cwd } = datosDeChat(rutasChats.get(id))
-    if (cwd && cwd !== HOME && cwd.startsWith(HOME + '/')) return '/iniciar-sesion ' + corta(cwd)
+    if (d.retomar && d.retomar.trim()) return '/iniciar-sesion ' + d.retomar.trim()
+    if (d.cwd && d.cwd !== HOME && d.cwd.startsWith(HOME + '/')) return '/iniciar-sesion ' + corta(d.cwd)
   } catch {}
   return titulo ? '/iniciar-sesion ' + String(titulo).replace(/^Inicio de sesión (en|de|del)\s+/i, '') : null
 }
 
-function leerChats(max = 40) {
-  const abiertos = chatsAbiertos()
+function archivosDeChats() {
   let archivos = []
   try {
     for (const carpeta of fs.readdirSync(PROYECTOS)) {
@@ -280,14 +382,26 @@ function leerChats(max = 40) {
     }
   } catch { return [] }
   archivos.sort((a, b) => b.mtime - a.mtime)
+  return archivos
+}
+
+function leerChats(max = 40) {
+  if (calentando) return []
+  const abiertos = chatsAbiertos()
+  const archivos = archivosDeChats()
   const chats = []
   for (const a of archivos) {
     if (chats.length >= max) break
     let info = cacheChats.get(a.ruta)
-    // Un chat que está trabajando cambia cada pocos segundos: su título se relee como mucho cada 5 min.
-    const releer = !info || !info.titulo ? info?.mtime !== a.mtime : info.mtime !== a.mtime && Date.now() - info.leido > 5 * 60 * 1000
-    if (releer) {
-      try { info = { mtime: a.mtime, leido: Date.now(), ...datosDeChat(a.ruta) } } catch { continue }
+    // Si cambió, se lee solo lo nuevo (la primera vez, completo por pedazos).
+    if (!info || info.mtime !== a.mtime) {
+      try { info = { ...datosDeChat(a.ruta), mtime: a.mtime } }
+      // un chat nunca se esconde porque falló su lectura: se queda lo que ya se sabía o, al menos, su nombre
+      catch (e) {
+        console.error('[suscripciones] no pude leer el chat', a.id, e)
+        const titulo = nombreAlFinal(a.ruta) || (info && info.titulo) || 'Chat ' + a.id.slice(0, 8)
+        info = { cwd: null, ...info, titulo, mtime: a.mtime }
+      }
       cacheChats.set(a.ruta, info)
     }
     if (!info.titulo) continue // chats vacíos o que nunca tuvieron título
@@ -507,6 +621,7 @@ class Proveedor {
   }
 
   revisarChats() {
+    if (calentando) return
     const chats = leerChats()
     const vivos = new Set(chats.filter(c => c.vivo).map(c => c.id))
     const l = this.listos()
@@ -659,6 +774,8 @@ async function abrirChat(id) {
 }
 
 function activate(contexto) {
+  cargarLecturas(contexto.globalStorageUri.fsPath)
+  calentando = true
   const proveedor = new Proveedor(contexto)
   contexto.subscriptions.push(
     vscode.window.registerWebviewViewProvider('suscripciones.vista', proveedor, { webviewOptions: { retainContextWhenHidden: true } }),
@@ -672,8 +789,10 @@ function activate(contexto) {
   const claude = setInterval(() => proveedor.refrescarClaude(), 60 * 1000)
   const chats = setInterval(() => proveedor.revisarChats(), 15 * 1000)
   const cuentas = setInterval(() => proveedor.refrescarCuentas(), CUENTAS_MS) // cuota de cada cuenta de Claude
-  setTimeout(() => proveedor.revisarChats(), 3000) // primera lectura un momento después del arranque (tarda ~2 s)
-  contexto.subscriptions.push({ dispose: () => { clearInterval(cada); clearInterval(claude); clearInterval(chats); clearInterval(cuentas) } })
+  // primera lectura un momento después del arranque, sin congelar
+  setTimeout(() => calentar().then(() => proveedor.revisarChats()), 1500)
+  const guardar = setInterval(guardarLecturas, 60 * 1000)
+  contexto.subscriptions.push({ dispose: () => { clearInterval(cada); clearInterval(claude); clearInterval(chats); clearInterval(cuentas); clearInterval(guardar); guardarLecturas() } })
 }
 
 function deactivate() {}
